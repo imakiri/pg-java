@@ -36,6 +36,7 @@ class BookingRepository {
         return Boolean.TRUE.equals(exists);
     }
 
+    // TODO ? use only resources_locks for availability check
     /** 1 if the resource is free (no active hold, no live non-cancelled booking), else 0. */
     int availability(UUID inventoryId) {
         Integer n = jdbc.queryForObject("""
@@ -59,6 +60,7 @@ class BookingRepository {
                 Long.class, userId.toString());
     }
 
+    // TODO ? use only resources_locks for availability check
     /**
      * Atomically hold the resource for 10 minutes. Empty = resource not free (held or booked).
      * May throw an exclusion violation if a concurrent hold won the race; the caller retries and

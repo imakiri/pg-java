@@ -67,11 +67,19 @@ create table if not exists pgjava.resources_booked
     booked_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- TODO add trigger check before insertion - if lock is up then proceed, if not - lock again then proceed, if failed to lock again - raise error
+-- TODO there is edge case when a booked insertion happens after lock release and someone else already acquired lock for the same resource then we should reject late/expired booking insertion
+
+-- TODO maybe add lock_period update to set end date to null making it indefinitely long
+
 create table if not exists pgjava.bookings_canceled
 (
     booking_id          uuid PRIMARY KEY REFERENCES pgjava.resources_booked (booking_id),
     booking_canceled_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- TODO when we book, then cancel before 10 min timeout we should release the lock ahead of time(actually its already done in code)
+-- TODO add select for update then update end date of lock_period
 
 -- insert into pgjava.users(user_id) values ('test-user');
 -- insert into pgjava.users(user_id) values ('test-user-2');
