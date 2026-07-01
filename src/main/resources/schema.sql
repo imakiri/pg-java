@@ -22,7 +22,7 @@ create table if not exists pgjava.resources
     resource_name varchar NOT NULL UNIQUE
 );
 
-create table if not exists pgjava.resources_locked
+create table if not exists pgjava.resources_locks
 (
     user_idx     int8      NOT NULL REFERENCES pgjava.users (user_idx),
     resource_idx int8      NOT NULL REFERENCES pgjava.resources (resource_idx),
@@ -30,6 +30,24 @@ create table if not exists pgjava.resources_locked
     lock_period  tstzrange NOT NULL,
     CONSTRAINT resources_locks_key EXCLUDE USING gist (resource_idx WITH =, lock_period WITH &&)
 );
+
+-- Serialize inserts per resource: without this, two concurrent inserts on the same
+-- resource both speculatively insert then recheck the GiST exclusion constraint and
+-- wait on each other -> deadlock (40P01). Taking FOR UPDATE on the resources row first
+-- forces a FIFO queue per resource (one row lock per insert txn, so no lock cycle),
+-- turning would-be deadlocks into clean exclusion_violation (23P01) rejections.
+create or replace function pgjava.resources_locks_serialize() returns trigger
+    language plpgsql as
+$$
+begin
+    perform 1 from pgjava.resources where resource_idx = new.resource_idx for update;
+    return new;
+end;
+$$;
+
+create or replace trigger resources_locks_serialize
+    before insert on pgjava.resources_locks
+    for each row execute function pgjava.resources_locks_serialize();
 
 create table if not exists pgjava.resources_booked
 (
@@ -51,8 +69,8 @@ create table if not exists pgjava.resources_canceled
 -- insert into pgjava.users(user_name) values ('test-user-2');
 -- insert into pgjava.resources(resource_name) values ('test-resource');
 --
--- insert into pgjava.resources_locked(user_idx, resource_idx, lock_period)
+-- insert into pgjava.resources_locks(user_idx, resource_idx, lock_period)
 -- values (1, 1, tstzrange(now(), now() + '10 min'::interval, '[)'));
 --
--- insert into pgjava.resources_locked(user_idx, resource_idx, lock_period)
+-- insert into pgjava.resources_locks(user_idx, resource_idx, lock_period)
 -- values (2, 1, tstzrange(now(), now() + '10 min'::interval, '[)'));
