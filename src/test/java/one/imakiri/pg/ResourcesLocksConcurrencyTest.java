@@ -62,8 +62,8 @@ class ResourcesLocksConcurrencyTest {
         try (Connection c = connect(); Statement st = c.createStatement()) {
             st.execute("TRUNCATE pgjava.resources_locks");
             String tag = "conc-" + System.nanoTime();
-            userIds = insertReturning(c, "pgjava.users", "user_name", tag + "-u", USERS, "user_idx");
-            resourceIds = insertReturning(c, "pgjava.resources", "resource_name", tag + "-r", RESOURCES, "resource_idx");
+            userIds = insertReturning(c, "pgjava.users", "user_id", tag + "-u", USERS, "user_idx");
+            resourceIds = insertReturning(c, "pgjava.resources", "resource_id", tag + "-r", RESOURCES, "resource_idx");
         }
 
         // Phase 1: mutual exclusion. All 100 fire at once; per resource exactly one

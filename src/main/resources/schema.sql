@@ -12,14 +12,14 @@ CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 create table if not exists pgjava.users
 (
-    user_idx  int8 PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-    user_name varchar NOT NULL UNIQUE
+    user_idx int8 PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    user_id  varchar NOT NULL UNIQUE
 );
 
 create table if not exists pgjava.resources
 (
-    resource_idx  int8 PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-    resource_name varchar NOT NULL UNIQUE
+    resource_idx int8 PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    resource_id  varchar NOT NULL UNIQUE
 );
 
 create table if not exists pgjava.resources_locks
@@ -46,28 +46,30 @@ end;
 $$;
 
 create or replace trigger resources_locks_serialize
-    before insert on pgjava.resources_locks
-    for each row execute function pgjava.resources_locks_serialize();
+    before insert
+    on pgjava.resources_locks
+    for each row
+execute function pgjava.resources_locks_serialize();
 
 create table if not exists pgjava.resources_booked
 (
     user_idx     int8        NOT NULL REFERENCES pgjava.users (user_idx),
     resource_idx int8        NOT NULL REFERENCES pgjava.resources (resource_idx),
-    book_idx     int8 PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    booking_id   uuid PRIMARY KEY     DEFAULT gen_random_uuid(),
     booked_at    timestamptz NOT NULL DEFAULT now()
 );
 
 create unique index resources_booked_idx ON pgjava.resources_booked (resource_idx);
 
-create table if not exists pgjava.resources_canceled
+create table if not exists pgjava.bookings_canceled
 (
-    book_idx     int8        NOT NULL REFERENCES pgjava.resources_booked (book_idx),
-    book_canceled_at  timestamptz NOT NULL DEFAULT now()
+    booking_id          uuid        NOT NULL REFERENCES pgjava.resources_booked (booking_id),
+    booking_canceled_at timestamptz NOT NULL DEFAULT now()
 );
 
--- insert into pgjava.users(user_name) values ('test-user');
--- insert into pgjava.users(user_name) values ('test-user-2');
--- insert into pgjava.resources(resource_name) values ('test-resource');
+-- insert into pgjava.users(user_id) values ('test-user');
+-- insert into pgjava.users(user_id) values ('test-user-2');
+-- insert into pgjava.resources(resource_id) values ('test-resource');
 --
 -- insert into pgjava.resources_locks(user_idx, resource_idx, lock_period)
 -- values (1, 1, tstzrange(now(), now() + '10 min'::interval, '[)'));
