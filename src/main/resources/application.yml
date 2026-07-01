@@ -13,6 +13,10 @@ spring:
     username: postgres
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # Real concurrency ceiling under load. Raised from default 10 so the stress test measures the
+      # per-resource FOR UPDATE lock, not queuing on 10 connections. Kept under Postgres max_connections=100.
+      maximum-pool-size: 50
   sql:
     init:
       mode: always
@@ -21,4 +25,11 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,metrics
+        include: health,metrics,prometheus
+  metrics:
+    distribution:
+      # Duration histograms for the two stress ops (Actuator auto-times every endpoint as
+      # http.server.requests, tagged by uri). Enables Prometheus *_bucket series -> real percentiles.
+      # Query e.g.: histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri="/api/bookings/hold"}[1m])))
+      percentiles-histogram:
+        http.server.requests: true
