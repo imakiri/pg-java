@@ -16,17 +16,19 @@ create table if not exists pgjava.users
     user_id  varchar NOT NULL UNIQUE
 );
 
+-- A "resource" row is the bookable unit; the API calls it an inventory and its resource_id
+-- is the API inventoryId. Capacity 1, guarded by the exclusion lock below.
 create table if not exists pgjava.resources
 (
     resource_idx int8 PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-    resource_id  varchar NOT NULL UNIQUE
+    resource_id  varchar NOT NULL UNIQUE DEFAULT gen_random_uuid()::text
 );
 
 create table if not exists pgjava.resources_locks
 (
     user_idx     int8      NOT NULL REFERENCES pgjava.users (user_idx),
     resource_idx int8      NOT NULL REFERENCES pgjava.resources (resource_idx),
-    lock_idx     int8 PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    booking_id   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     lock_period  tstzrange NOT NULL,
     CONSTRAINT resources_locks_key EXCLUDE USING gist (resource_idx WITH =, lock_period WITH &&)
 );
@@ -36,14 +38,15 @@ create table if not exists pgjava.resources_locks
 -- wait on each other -> deadlock (40P01). Taking FOR UPDATE on the resources row first
 -- forces a FIFO queue per resource (one row lock per insert txn, so no lock cycle),
 -- turning would-be deadlocks into clean exclusion_violation (23P01) rejections.
+-- Body as a single-quoted literal (not $$): Spring's spring.sql.init script splitter has no
+-- dollar-quote support and would cut the function at the first inner ';'. It does skip ';'
+-- inside '...' literals, so this stays one statement for both Spring and psql.
 create or replace function pgjava.resources_locks_serialize() returns trigger
     language plpgsql as
-$$
-begin
+'begin
     perform 1 from pgjava.resources where resource_idx = new.resource_idx for update;
     return new;
-end;
-$$;
+end;';
 
 create or replace trigger resources_locks_serialize
     before insert
@@ -51,19 +54,22 @@ create or replace trigger resources_locks_serialize
     for each row
 execute function pgjava.resources_locks_serialize();
 
+-- A confirmed booking carries the same booking_id the hold produced (FK to the hold).
+-- CANCELLED is terminal for the BOOKING, not the resource: a cancelled resource frees and can
+-- be booked again (a new booking_id), so there is NO unique index on resource_idx (multiple
+-- historical booked rows per resource are expected). Double-booking is prevented upstream by
+-- the hold's exclusion lock: you must hold before you confirm, and two live holds are impossible.
 create table if not exists pgjava.resources_booked
 (
     user_idx     int8        NOT NULL REFERENCES pgjava.users (user_idx),
     resource_idx int8        NOT NULL REFERENCES pgjava.resources (resource_idx),
-    booking_id   uuid PRIMARY KEY     DEFAULT gen_random_uuid(),
+    booking_id   uuid PRIMARY KEY REFERENCES pgjava.resources_locks (booking_id),
     booked_at    timestamptz NOT NULL DEFAULT now()
 );
 
-create unique index resources_booked_idx ON pgjava.resources_booked (resource_idx);
-
 create table if not exists pgjava.bookings_canceled
 (
-    booking_id          uuid        NOT NULL REFERENCES pgjava.resources_booked (booking_id),
+    booking_id          uuid PRIMARY KEY REFERENCES pgjava.resources_booked (booking_id),
     booking_canceled_at timestamptz NOT NULL DEFAULT now()
 );
 

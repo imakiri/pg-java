@@ -60,7 +60,7 @@ class ResourcesLocksConcurrencyTest {
 
         // Setup: clean lock table, create fresh users/resources (unique-name safe on re-run).
         try (Connection c = connect(); Statement st = c.createStatement()) {
-            st.execute("TRUNCATE pgjava.resources_locks");
+            st.execute("TRUNCATE pgjava.resources_locks, pgjava.resources_booked, pgjava.bookings_canceled");
             String tag = "conc-" + System.nanoTime();
             userIds = insertReturning(c, "pgjava.users", "user_id", tag + "-u", USERS, "user_idx");
             resourceIds = insertReturning(c, "pgjava.resources", "resource_id", tag + "-r", RESOURCES, "resource_idx");
